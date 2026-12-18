@@ -11,7 +11,7 @@ pub enum TrayAction {
     OpenLogs,
     ToggleEnabled,
     BindMonitor {
-        monitor_device: String,
+        monitor_id: String,
         audio_device_id: Option<String>,
     },
     ToggleAutoStart,
@@ -101,7 +101,7 @@ fn build_menu(
         let _ = menu.append(&empty);
     } else {
         for mon in monitors {
-            let bound_id = cfg.monitor_audio_map.get(&mon.device_name);
+            let bound_id = cfg.audio_device_for_monitor(&mon.id, &mon.device_name);
             let bound_name = bound_id.and_then(|id| {
                 devices
                     .iter()
@@ -123,7 +123,7 @@ fn build_menu(
             actions.insert(
                 none_item.id().clone(),
                 TrayAction::BindMonitor {
-                    monitor_device: mon.device_name.clone(),
+                    monitor_id: mon.id.clone(),
                     audio_device_id: None,
                 },
             );
@@ -141,7 +141,7 @@ fn build_menu(
                 actions.insert(
                     dev_item.id().clone(),
                     TrayAction::BindMonitor {
-                        monitor_device: mon.device_name.clone(),
+                        monitor_id: mon.id.clone(),
                         audio_device_id: Some(dev.id.clone()),
                     },
                 );

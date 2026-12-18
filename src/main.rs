@@ -69,6 +69,9 @@ struct AppState {
 impl AppState {
     fn refresh_devices_and_menu(&mut self) {
         self.monitors = enumerate_monitors();
+        if self.config.migrate_monitor_keys(&self.monitors) {
+            let _ = self.config.save();
+        }
         self.devices = enumerate_playback_devices();
         self.tray
             .rebuild_menu(&self.config, &self.monitors, &self.devices);
@@ -106,10 +109,13 @@ impl AppState {
             return;
         }
 
-        let Some(monitor_name) = monitor_for_window(hwnd) else {
+        let Some(win_mon) = monitor_for_window(hwnd) else {
             return;
         };
-        let Some(target_device_id) = self.config.monitor_audio_map.get(&monitor_name).cloned()
+        let Some(target_device_id) = self
+            .config
+            .audio_device_for_monitor(&win_mon.id, &win_mon.device_name)
+            .cloned()
         else {
             return;
         };
@@ -138,15 +144,13 @@ impl AppState {
         }
         let monitor_changed = self
             .window_monitors
-            .insert(hwnd.0 as isize, monitor_name.clone())
+            .insert(hwnd.0 as isize, win_mon.id.clone())
             .as_deref()
-            != Some(monitor_name.as_str());
+            != Some(win_mon.id.as_str());
 
         let applied_vol = if outcome.switched || monitor_changed {
             self.config
-                .monitor_volume_map
-                .get(&monitor_name)
-                .copied()
+                .volume_for_monitor(&win_mon.id, &win_mon.device_name)
                 .filter(|&vol| set_device_volume(&target_device_id, vol))
         } else {
             None
@@ -166,10 +170,7 @@ impl AppState {
                     .to_string(),
                 None => "系统默认".to_string(),
             };
-            let short_mon = monitor_name
-                .strip_prefix("\\\\.\\")
-                .unwrap_or(&monitor_name)
-                .to_string();
+            let short_mon = win_mon.short_name;
             let vol_suffix = match applied_vol {
                 Some(v) => format!(" (音量 {v}%)"),
                 None => String::new(),
@@ -213,15 +214,16 @@ impl AppState {
                     .rebuild_menu(&self.config, &self.monitors, &self.devices);
             }
             TrayAction::BindMonitor {
-                monitor_device,
+                monitor_id,
                 audio_device_id,
             } => {
                 match audio_device_id {
                     Some(id) => {
-                        self.config.monitor_audio_map.insert(monitor_device, id);
+                        self.config.monitor_audio_map.insert(monitor_id, id);
                     }
                     None => {
-                        self.config.monitor_audio_map.remove(&monitor_device);
+                        self.config.monitor_audio_map.remove(&monitor_id);
+                        self.config.monitor_volume_map.remove(&monitor_id);
                     }
                 }
                 let _ = self.config.save();
@@ -358,9 +360,12 @@ fn main() {
 }
 
 fn run_daemon_loop() {
-    let config = AppConfig::load();
+    let mut config = AppConfig::load();
     let first_run_unconfigured = config.monitor_audio_map.is_empty();
     let monitors = enumerate_monitors();
+    if config.migrate_monitor_keys(&monitors) {
+        let _ = config.save();
+    }
     let devices = enumerate_playback_devices();
     let policy = AudioPolicyConfig::new().ok();
 

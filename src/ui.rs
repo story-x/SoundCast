@@ -141,7 +141,7 @@ fn build_models(
     let mut selected_indices = Vec::new();
 
     for mon in monitors {
-        let bound_id = cfg.monitor_audio_map.get(&mon.device_name);
+        let bound_id = cfg.audio_device_for_monitor(&mon.id, &mon.device_name);
         let mut sel: i32 = 0;
         let mut resolved_dev_id: Option<&str> = None;
         if let Some(target_id) = bound_id {
@@ -153,7 +153,7 @@ fn build_models(
                 resolved_dev_id = Some(target_id.as_str());
             }
         }
-        let configured_vol = cfg.monitor_volume_map.get(&mon.device_name).copied();
+        let configured_vol = cfg.volume_for_monitor(&mon.id, &mon.device_name);
         let volume_enabled = sel > 0 && configured_vol.is_some();
         let volume_percent = configured_vol
             .or_else(|| resolved_dev_id.and_then(get_device_volume))
@@ -345,10 +345,13 @@ pub fn run_settings_window(
         return;
     };
 
-    let config = AppConfig::load();
+    let mut config = AppConfig::load();
     let initial_theme = config.theme_mode;
     let initial_auto_start = is_auto_start_enabled();
     let monitors = enumerate_monitors();
+    if config.migrate_monitor_keys(&monitors) {
+        let _ = config.save();
+    }
     let devices = enumerate_playback_devices();
     let ignored_list = config.ignored_processes.clone();
     let all_running_apps = enumerate_running_apps();
@@ -466,30 +469,30 @@ pub fn run_settings_window(
             let mut d = data.borrow_mut();
             let r = row_idx as usize;
             let mut updated_dev_id: Option<String> = None;
-            let mut mon_dev_opt: Option<String> = None;
+            let mut mon_id_opt: Option<String> = None;
             if r < d.selected_indices.len() {
                 d.selected_indices[r] = sel_idx;
-                let mon_dev = d.monitors[r].device_name.clone();
+                let mon_id = d.monitors[r].id.clone();
                 if let Some(opt_id) = d.device_ids.get(sel_idx as usize).cloned() {
                     match opt_id {
                         Some(id) => {
-                            d.config.monitor_audio_map.insert(mon_dev.clone(), id.clone());
+                            d.config.monitor_audio_map.insert(mon_id.clone(), id.clone());
                             updated_dev_id = Some(id);
                         }
                         None => {
-                            d.config.monitor_audio_map.remove(&mon_dev);
-                            d.config.monitor_volume_map.remove(&mon_dev);
+                            d.config.monitor_audio_map.remove(&mon_id);
+                            d.config.monitor_volume_map.remove(&mon_id);
                         }
                     }
                 }
-                mon_dev_opt = Some(mon_dev);
+                mon_id_opt = Some(mon_id);
             }
             if let Some(w) = weak.upgrade() {
                 let model = w.get_monitor_rows();
                 if let Some(mut row) = model.row_data(r) {
                     row.selected_index = sel_idx;
                     if let Some(dev_id) = updated_dev_id {
-                        let has_vol = mon_dev_opt
+                        let has_vol = mon_id_opt
                             .as_ref()
                             .is_some_and(|m| d.config.monitor_volume_map.contains_key(m));
                         if !has_vol {
@@ -531,13 +534,11 @@ pub fn run_settings_window(
                     .as_deref()
                     .and_then(get_device_volume)
                     .unwrap_or_else(|| row.volume_percent.clamp(0, 100) as u8);
-                d.config
-                    .monitor_volume_map
-                    .insert(mon.device_name, current_vol);
+                d.config.monitor_volume_map.insert(mon.id, current_vol);
                 row.volume_enabled = true;
                 row.volume_percent = current_vol as i32;
             } else {
-                d.config.monitor_volume_map.remove(&mon.device_name);
+                d.config.monitor_volume_map.remove(&mon.id);
                 row.volume_enabled = false;
             }
             model.set_row_data(r, row);
@@ -559,10 +560,8 @@ pub fn run_settings_window(
             let sel_idx = d.selected_indices.get(r).copied().unwrap_or(0);
             let dev_id = d.device_ids.get(sel_idx as usize).cloned().flatten();
 
-            if sel_idx > 0 && d.config.monitor_volume_map.contains_key(&mon.device_name) {
-                d.config
-                    .monitor_volume_map
-                    .insert(mon.device_name, clamped);
+            if sel_idx > 0 && d.config.monitor_volume_map.contains_key(&mon.id) {
+                d.config.monitor_volume_map.insert(mon.id, clamped);
             }
 
             if let Some(w) = weak.upgrade() {
@@ -588,11 +587,14 @@ pub fn run_settings_window(
         let weak = win.as_weak();
         win.on_refresh_clicked(move || {
             let mut d = data.borrow_mut();
-            d.monitors = enumerate_monitors();
+            let monitors = enumerate_monitors();
+            d.config.migrate_monitor_keys(&monitors);
+            d.monitors = monitors;
             d.devices = enumerate_playback_devices();
             d.all_running_apps = enumerate_running_apps();
             if let Some(w) = weak.upgrade() {
                 sync_models_to_window(&w, &mut d);
+                update_dirty_state(&w, &d);
                 w.set_status_text(SharedString::from("已刷新显示器、音频设备及运行中应用列表"));
             }
         });

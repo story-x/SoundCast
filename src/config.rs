@@ -76,9 +76,9 @@ pub struct AppConfig {
     pub close_action: CloseAction,
     /// 设置界面主题模式（跟随系统 / 浅色 / 深色）
     pub theme_mode: ThemeMode,
-    /// 显示器设备名 (如 \\.\DISPLAY1) -> 音频播放设备 ID
+    /// 显示器稳定标识（PnP DeviceID，兼容旧版 \\.\DISPLAY1 键名） -> 音频播放设备 ID
     pub monitor_audio_map: BTreeMap<String, String>,
-    /// 显示器设备名 (如 \\.\DISPLAY1) -> 目标主音量百分比 (0..=100)
+    /// 显示器稳定标识（PnP DeviceID，兼容旧版 \\.\DISPLAY1 键名） -> 目标主音量百分比 (0..=100)
     pub monitor_volume_map: BTreeMap<String, u8>,
     /// 忽略的进程名（小写，不含路径）
     pub ignored_processes: Vec<String>,
@@ -141,6 +141,49 @@ impl AppConfig {
         self.ignored_processes
             .iter()
             .any(|p| p.eq_ignore_ascii_case(exe_name_lower))
+    }
+
+    pub fn audio_device_for_monitor(
+        &self,
+        mon_id: &str,
+        legacy_device_name: &str,
+    ) -> Option<&String> {
+        self.monitor_audio_map.get(mon_id).or_else(|| {
+            (mon_id != legacy_device_name)
+                .then(|| self.monitor_audio_map.get(legacy_device_name))
+                .flatten()
+        })
+    }
+
+    pub fn volume_for_monitor(&self, mon_id: &str, legacy_device_name: &str) -> Option<u8> {
+        self.monitor_volume_map.get(mon_id).copied().or_else(|| {
+            (mon_id != legacy_device_name)
+                .then(|| self.monitor_volume_map.get(legacy_device_name).copied())
+                .flatten()
+        })
+    }
+
+    /// 将旧版以 \\.\DISPLAYx 为键的映射自动迁移为稳定显示器 PnP ID
+    pub fn migrate_monitor_keys(&mut self, monitors: &[crate::monitor::MonitorInfo]) -> bool {
+        fn migrate_map<V>(
+            map: &mut BTreeMap<String, V>,
+            monitors: &[crate::monitor::MonitorInfo],
+        ) -> bool {
+            let mut changed = false;
+            for mon in monitors {
+                if mon.id != mon.device_name {
+                    if let Some(val) = map.remove(&mon.device_name) {
+                        map.entry(mon.id.clone()).or_insert(val);
+                        changed = true;
+                    }
+                }
+            }
+            changed
+        }
+
+        let audio_changed = migrate_map(&mut self.monitor_audio_map, monitors);
+        let vol_changed = migrate_map(&mut self.monitor_volume_map, monitors);
+        audio_changed || vol_changed
     }
 }
 
@@ -233,4 +276,98 @@ pub fn open_config_in_editor() {
 
 #[allow(dead_code)]
 fn _unused_pwstr(_: PWSTR) {}
+
+#[cfg(test)]
+mod tests {
+    use super::AppConfig;
+    use crate::monitor::MonitorInfo;
+
+    fn sample_monitor(id: &str, device_name: &str, is_primary: bool) -> MonitorInfo {
+        MonitorInfo {
+            id: id.to_string(),
+            device_name: device_name.to_string(),
+            short_name: device_name
+                .strip_prefix("\\\\.\\")
+                .unwrap_or(device_name)
+                .to_string(),
+            detail: "HKC2721 · 2560x1440".to_string(),
+            display_label: "DISPLAY1".to_string(),
+            is_primary,
+        }
+    }
+
+    #[test]
+    fn lookup_prefers_stable_id_and_falls_back_to_legacy_name() {
+        let mut cfg = AppConfig::default();
+        let stable_id = r"\\?\DISPLAY#HKC2721#uid1#{guid}";
+        let legacy = r"\\.\DISPLAY1";
+
+        cfg.monitor_audio_map
+            .insert(legacy.to_string(), "legacy-dev".to_string());
+        cfg.monitor_volume_map.insert(legacy.to_string(), 40);
+        assert_eq!(
+            cfg.audio_device_for_monitor(stable_id, legacy)
+                .map(String::as_str),
+            Some("legacy-dev")
+        );
+        assert_eq!(cfg.volume_for_monitor(stable_id, legacy), Some(40));
+
+        cfg.monitor_audio_map
+            .insert(stable_id.to_string(), "stable-dev".to_string());
+        cfg.monitor_volume_map.insert(stable_id.to_string(), 85);
+        assert_eq!(
+            cfg.audio_device_for_monitor(stable_id, legacy)
+                .map(String::as_str),
+            Some("stable-dev")
+        );
+        assert_eq!(cfg.volume_for_monitor(stable_id, legacy), Some(85));
+    }
+
+    #[test]
+    fn migrate_monitor_keys_moves_legacy_entries_without_overwriting_stable() {
+        let id1 = r"\\?\DISPLAY#HKC2721#uid1#{guid}";
+        let id2 = r"\\?\DISPLAY#MTI2775#uid2#{guid}";
+        let monitors = vec![
+            sample_monitor(id1, r"\\.\DISPLAY1", true),
+            sample_monitor(id2, r"\\.\DISPLAY2", false),
+        ];
+
+        let mut cfg = AppConfig::default();
+        cfg.monitor_audio_map
+            .insert(r"\\.\DISPLAY1".to_string(), "dev-a".to_string());
+        cfg.monitor_audio_map
+            .insert(r"\\.\DISPLAY2".to_string(), "old-dev-b".to_string());
+        cfg.monitor_audio_map
+            .insert(id2.to_string(), "keep-dev-b".to_string());
+        cfg.monitor_audio_map
+            .insert("OTHER_UNCONNECTED".to_string(), "dev-c".to_string());
+
+        cfg.monitor_volume_map
+            .insert(r"\\.\DISPLAY1".to_string(), 75);
+        cfg.monitor_volume_map
+            .insert(r"\\.\DISPLAY2".to_string(), 10);
+        cfg.monitor_volume_map.insert(id2.to_string(), 100);
+
+        assert!(cfg.migrate_monitor_keys(&monitors));
+        assert!(!cfg.monitor_audio_map.contains_key(r"\\.\DISPLAY1"));
+        assert!(!cfg.monitor_audio_map.contains_key(r"\\.\DISPLAY2"));
+        assert_eq!(
+            cfg.monitor_audio_map.get(id1).map(String::as_str),
+            Some("dev-a")
+        );
+        assert_eq!(
+            cfg.monitor_audio_map.get(id2).map(String::as_str),
+            Some("keep-dev-b")
+        );
+        assert_eq!(
+            cfg.monitor_audio_map
+                .get("OTHER_UNCONNECTED")
+                .map(String::as_str),
+            Some("dev-c")
+        );
+        assert_eq!(cfg.monitor_volume_map.get(id1).copied(), Some(75));
+        assert_eq!(cfg.monitor_volume_map.get(id2).copied(), Some(100));
+        assert!(!cfg.migrate_monitor_keys(&monitors));
+    }
+}
 

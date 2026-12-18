@@ -1,14 +1,18 @@
+import { ScrollView, Palette } from "std-widgets.slint";
+import { Theme } from "theme.slint";
 import {
+    AccentButton,
     Button,
+    Card,
     CheckBox,
     ComboBox,
-    ScrollView,
+    SegmentedPill,
+    SegmentedTrack,
     Slider,
     SpinBox,
+    SubCard,
     Switch,
-    VerticalBox,
-    Palette,
-} from "std-widgets.slint";
+} from "components.slint";
 
 export struct MonitorRowData {
     device-name: string,
@@ -37,66 +41,14 @@ export struct SwitchLogRowData {
     volume-text: string,
 }
 
-global ThemeTokens {
-    in-out property <bool> is-dark: Palette.color-scheme == ColorScheme.dark;
-    out property <color> window-bg: is-dark ? #1c1c1c : #f3f4f6;
-    out property <color> card-bg: is-dark ? #2b2b2b : #ffffff;
-    out property <color> row-bg: is-dark ? #202020 : #f8f9fb;
-    out property <color> border-subtle: is-dark ? #ffffff18 : #00000018;
-    out property <color> divider: is-dark ? #ffffff14 : #00000012;
-    out property <color> popup-bg: is-dark ? #2c2c2c : #ffffff;
-}
-
-component Card inherits Rectangle {
-    background: ThemeTokens.card-bg;
-    border-radius: 10px;
-    border-width: 1px;
-    border-color: ThemeTokens.border-subtle;
-}
-
-component DangerButton inherits Rectangle {
-    in property <string> text;
-    callback clicked();
-
-    height: 32px;
-    min-width: 84px;
-    border-radius: 5px;
-    border-width: 1px;
-    border-color: touch.has-hover ? #ef4444.transparentize(0.25) : ThemeTokens.border-subtle;
-    background: touch.pressed
-        ? #ef4444.transparentize(0.78)
-        : (touch.has-hover ? #ef4444.transparentize(0.88) : ThemeTokens.row-bg);
-
-    HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
-        Text {
-            text: root.text;
-            font-size: 13px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            color: touch.has-hover
-                ? (ThemeTokens.is-dark ? #f87171 : #dc2626)
-                : Palette.foreground.transparentize(0.12);
-        }
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
-        }
-    }
-}
-
 export component SettingsWindow inherits Window {
     title: "SoundCast 设置";
     icon: @image-url("../assets/icon.png");
-    preferred-width: 780px;
-    preferred-height: 810px;
+    preferred-width: 790px;
+    preferred-height: 800px;
     min-width: 740px;
-    min-height: 775px;
-    background: ThemeTokens.window-bg;
+    min-height: 750px;
+    background: Theme.bg-canvas;
     default-font-family: "Microsoft YaHei UI";
 
     in-out property <int> active-tab: 0;
@@ -121,7 +73,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> can-add-ignored: false;
     in-out property <AppOptionData> current-selected-app;
 
-    in-out property <string> status-text: "就绪：修改设置后点击“保存并应用”即可生效";
+    in-out property <string> status-text: "就绪 · 修改设置后点击“保存并应用”即可生效";
     in-out property <int> redraw-nonce: 0;
     in-out property <length> picker-popup-x: 340px;
     in-out property <length> picker-popup-y: 360px;
@@ -134,8 +86,9 @@ export component SettingsWindow inherits Window {
 
     public function apply-color-scheme(dark: bool) {
         Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
-        ThemeTokens.is-dark = dark;
+        Theme.dark = dark;
     }
+
     callback mark-dirty();
     callback refresh-logs-clicked();
     callback clear-logs-clicked();
@@ -153,27 +106,29 @@ export component SettingsWindow inherits Window {
     Rectangle {
         width: 100%;
         height: 100%;
-        background: ThemeTokens.window-bg;
+        background: Theme.bg-canvas;
         opacity: Math.mod(root.redraw-nonce, 2) == 0 ? 1.0 : 0.9999;
     }
 
-    // 带图标的应用选择弹出层
+    // 带图标的应用选择弹出层（与 ComboBox 弹窗风格一致）
     app-picker-popup := PopupWindow {
         x: root.picker-popup-x;
         y: root.picker-popup-y;
         width: 380px;
         height: 290px;
+        close-policy: close-on-click-outside;
 
         Rectangle {
             width: 100%;
             height: 100%;
             border-radius: 10px;
-            background: ThemeTokens.popup-bg;
+            background: Theme.bg-popup;
             border-width: 1px;
-            border-color: ThemeTokens.border-subtle;
-            drop-shadow-blur: 16px;
-            drop-shadow-color: #000000.transparentize(ThemeTokens.is-dark ? 0.45 : 0.82);
-            drop-shadow-offset-y: 4px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 20px;
+            drop-shadow-color: Theme.shadow;
+            drop-shadow-offset-y: 6px;
+            clip: true;
 
             VerticalLayout {
                 padding: 8px;
@@ -182,29 +137,41 @@ export component SettingsWindow inherits Window {
                 Text {
                     text: "选择当前正在运行的应用（已过滤已忽略项）";
                     font-size: 11px;
-                    color: Palette.foreground.transparentize(0.35);
+                    font-weight: 600;
+                    color: Theme.text-secondary;
                     horizontal-alignment: left;
                 }
 
                 ScrollView {
                     vertical-stretch: 1;
                     VerticalLayout {
-                        spacing: 4px;
+                        spacing: 3px;
                         alignment: start;
 
                         for app[aidx] in root.available-processes: Rectangle {
-                            height: 40px;
-                            border-radius: 6px;
-                            background: item-touch.has-hover
-                                ? Palette.accent-background.transparentize(0.84)
-                                : (aidx == root.selected-process-index ? Palette.background : transparent);
-                            border-width: aidx == root.selected-process-index ? 1px : 0px;
-                            border-color: Palette.accent-background.transparentize(0.45);
+                            property <bool> is-selected: aidx == root.selected-process-index;
+                            height: 42px;
+                            border-radius: 7px;
+                            background: is-selected
+                                ? Theme.accent-soft
+                                : (item-touch.has-hover ? Theme.bg-hover : transparent);
+                            animate background { duration: 120ms; easing: ease-out; }
 
                             HorizontalLayout {
                                 padding-left: 8px;
-                                padding-right: 8px;
-                                spacing: 10px;
+                                padding-right: 10px;
+                                spacing: 8px;
+
+                                VerticalLayout {
+                                    width: 3px;
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 3px;
+                                        height: 18px;
+                                        border-radius: 1.5px;
+                                        background: is-selected ? Theme.accent : transparent;
+                                    }
+                                }
 
                                 Image {
                                     width: 22px;
@@ -222,20 +189,21 @@ export component SettingsWindow inherits Window {
                                     Text {
                                         text: app.display-name;
                                         font-size: 12px;
-                                        font-weight: 600;
-                                        color: Palette.foreground;
+                                        font-weight: is-selected ? 600 : 500;
+                                        color: is-selected ? Theme.accent : Theme.text-primary;
                                         overflow: elide;
                                     }
                                     Text {
                                         text: app.exe-name;
                                         font-size: 11px;
-                                        color: Palette.foreground.transparentize(0.42);
+                                        color: Theme.text-muted;
                                         overflow: elide;
                                     }
                                 }
                             }
 
                             item-touch := TouchArea {
+                                mouse-cursor: pointer;
                                 clicked => {
                                     root.select-available-app(aidx);
                                     app-picker-popup.close();
@@ -248,81 +216,99 @@ export component SettingsWindow inherits Window {
         }
     }
 
-    VerticalBox {
-        padding: 18px;
-        spacing: 12px;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
 
         // 顶部标题栏
         HorizontalLayout {
             height: 52px;
-            spacing: 12px;
+            spacing: 10px;
             alignment: space-between;
 
             HorizontalLayout {
-                spacing: 12px;
+                spacing: 10px;
+                alignment: start;
 
-                Image {
+                // 头部浅色圆角底托 + 高清晰 96x96 Logo（避免深色底吞线及 512px 大图缩放锯齿）
+                Rectangle {
                     width: 50px;
                     height: 50px;
-                    image-fit: contain;
                     y: (parent.height - self.height) / 2;
-                    source: @image-url("../assets/logo.png");
+                    border-radius: 11px;
+                    background: #f8fafc;
+                    border-width: 1px;
+                    border-color: Theme.dark ? #ffffff24 : Theme.border;
+
+                    Image {
+                        width: 44px;
+                        height: 44px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        image-fit: contain;
+                        image-rendering: smooth;
+                        source: @image-url("../assets/logo_header.png");
+                    }
                 }
 
                 VerticalLayout {
                     alignment: center;
-                    spacing: 3px;
+                    spacing: 2px;
+
                     HorizontalLayout {
-                        spacing: 8px;
+                        spacing: 7px;
                         alignment: start;
+
                         Text {
                             text: "SoundCast";
-                            font-size: 20px;
+                            font-size: 17px;
                             font-weight: 700;
                             vertical-alignment: center;
-                            color: Palette.foreground;
+                            color: Theme.text-primary;
                         }
+
+                        // 版本号胶囊
                         Rectangle {
                             height: 20px;
                             y: (parent.height - self.height) / 2;
-                            border-radius: 5px;
-                            background: ThemeTokens.card-bg;
+                            border-radius: 10px;
+                            background: Theme.accent-soft;
                             border-width: 1px;
-                            border-color: ThemeTokens.border-subtle;
-                            HorizontalLayout {
-                                padding-left: 6px;
-                                padding-right: 6px;
-                                Text {
-                                    text: root.app-version;
-                                    font-size: 11px;
-                                    font-weight: 600;
-                                    vertical-alignment: center;
-                                    color: Palette.foreground.transparentize(0.32);
-                                }
-                            }
-                        }
-                        Rectangle {
-                            height: 22px;
-                            y: (parent.height - self.height) / 2;
-                            border-radius: 6px;
-                            background: url-touch.has-hover
-                                ? Palette.accent-background.transparentize(0.84)
-                                : ThemeTokens.card-bg;
-                            border-width: 1px;
-                            border-color: url-touch.has-hover
-                                ? Palette.accent-background.transparentize(0.35)
-                                : ThemeTokens.border-subtle;
+                            border-color: Theme.accent-border;
                             HorizontalLayout {
                                 padding-left: 8px;
                                 padding-right: 8px;
-                                spacing: 5px;
+                                Text {
+                                    text: root.app-version;
+                                    font-size: 10px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                    color: Theme.accent;
+                                }
+                            }
+                        }
+
+                        // GitHub 仓库入口胶囊
+                        Rectangle {
+                            height: 20px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 10px;
+                            background: url-touch.has-hover ? Theme.accent-soft : Theme.bg-elevated;
+                            border-width: 1px;
+                            border-color: url-touch.has-hover ? Theme.accent-border : Theme.border;
+                            animate background, border-color { duration: 140ms; easing: ease-out; }
+
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                spacing: 4px;
                                 Path {
-                                    width: 11px;
-                                    height: 11px;
+                                    width: 10px;
+                                    height: 10px;
                                     y: (parent.height - self.height) / 2;
                                     viewbox-width: 12;
                                     viewbox-height: 12;
-                                    stroke: url-touch.has-hover ? Palette.accent-background : Palette.foreground.transparentize(0.28);
+                                    stroke: url-touch.has-hover ? Theme.accent : Theme.text-secondary;
                                     stroke-width: 1.3px;
                                     fill: transparent;
                                     MoveTo { x: 7; y: 2; }
@@ -337,12 +323,11 @@ export component SettingsWindow inherits Window {
                                     LineTo { x: 9; y: 7; }
                                 }
                                 Text {
-                                    text: root.project-url;
-                                    font-size: 11px;
+                                    text: "story-x/SoundCast";
+                                    font-size: 10px;
+                                    font-weight: 500;
                                     vertical-alignment: center;
-                                    color: url-touch.has-hover
-                                        ? Palette.accent-background
-                                        : Palette.foreground.transparentize(0.2);
+                                    color: url-touch.has-hover ? Theme.accent : Theme.text-secondary;
                                 }
                             }
                             url-touch := TouchArea {
@@ -353,200 +338,158 @@ export component SettingsWindow inherits Window {
                             }
                         }
                     }
+
                     Text {
                         text: "根据应用窗口所在的显示器，自动切换该应用的音频播放设备";
-                        font-size: 12px;
-                        color: Palette.foreground.transparentize(0.32);
+                        font-size: 11px;
+                        color: Theme.text-secondary;
                     }
                 }
             }
 
             HorizontalLayout {
                 spacing: 8px;
+                alignment: end;
 
-                // 手动主题切换（跟随系统 / 浅色 / 深色）
-                Rectangle {
-                    height: 28px;
+                // 主题模式切换（SegmentedTrack + SegmentedPill）
+                SegmentedTrack {
+                    height: 34px;
                     y: (parent.height - self.height) / 2;
-                    border-radius: 14px;
-                    background: ThemeTokens.card-bg;
-                    border-width: 1px;
-                    border-color: ThemeTokens.border-subtle;
 
                     HorizontalLayout {
                         padding: 3px;
-                        spacing: 2px;
+                        spacing: 3px;
 
-                        for item[tidx] in ["自动", "浅色", "深色"]: Rectangle {
-                            height: 22px;
-                            border-radius: 11px;
-                            background: root.theme-mode-index == tidx
-                                ? ThemeTokens.row-bg
-                                : (t-touch.has-hover ? ThemeTokens.row-bg.transparentize(0.4) : transparent);
-                            border-width: root.theme-mode-index == tidx ? 1px : 0px;
-                            border-color: Palette.accent-background.transparentize(0.4);
-
-                            HorizontalLayout {
-                                padding-left: 8px;
-                                padding-right: 8px;
-                                Text {
-                                    text: item;
-                                    font-size: 11px;
-                                    font-weight: root.theme-mode-index == tidx ? 600 : 400;
-                                    vertical-alignment: center;
-                                    color: root.theme-mode-index == tidx
-                                        ? Palette.foreground
-                                        : Palette.foreground.transparentize(0.32);
-                                }
-                            }
-
-                            t-touch := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    root.theme-mode-index = tidx;
-                                    root.theme-mode-changed(tidx);
-                                }
+                        for item[tidx] in ["自动", "浅色", "深色"]: SegmentedPill {
+                            text: item;
+                            selected: root.theme-mode-index == tidx;
+                            clicked => {
+                                root.theme-mode-index = tidx;
+                                root.theme-mode-changed(tidx);
                             }
                         }
                     }
                 }
 
+                // 运行状态指示徽章
                 Rectangle {
                     height: 28px;
-                    min-width: 88px;
+                    min-width: 78px;
                     y: (parent.height - self.height) / 2;
                     border-radius: 14px;
-                    background: root.auto-switch-enabled ? #107c10.transparentize(0.84) : Palette.border.transparentize(0.5);
+                    background: root.auto-switch-enabled ? Theme.success-soft : Theme.bg-elevated;
                     border-width: 1px;
-                    border-color: root.auto-switch-enabled ? #107c10.transparentize(0.5) : Palette.border;
+                    border-color: root.auto-switch-enabled ? Theme.success.transparentize(0.45) : Theme.border;
+                    animate background, border-color { duration: 150ms; easing: ease-out; }
 
                     HorizontalLayout {
-                        padding-left: 12px;
-                        padding-right: 12px;
+                        padding-left: 11px;
+                        padding-right: 11px;
                         spacing: 6px;
                         alignment: center;
 
                         Rectangle {
-                            width: 8px;
-                            height: 8px;
+                            width: 7px;
+                            height: 7px;
                             y: (parent.height - self.height) / 2;
                             border-radius: 4px;
-                            background: root.auto-switch-enabled ? #16a34a : Palette.foreground.transparentize(0.5);
+                            background: root.auto-switch-enabled ? Theme.success : Theme.text-muted;
                         }
 
                         Text {
                             text: root.auto-switch-enabled ? "运行中" : "已暂停";
-                            font-size: 12px;
+                            font-size: 11px;
                             font-weight: 600;
                             vertical-alignment: center;
-                            color: root.auto-switch-enabled ? #16a34a : Palette.foreground.transparentize(0.3);
+                            color: root.auto-switch-enabled ? Theme.success : Theme.text-secondary;
                         }
                     }
                 }
             }
         }
 
-        // 顶部标签页切换栏
-        Rectangle {
+        // 顶部标签页切换栏（SegmentedTrack + SegmentedPill）
+        SegmentedTrack {
             height: 36px;
-            border-radius: 8px;
-            background: ThemeTokens.card-bg;
-            border-width: 1px;
-            border-color: ThemeTokens.border-subtle;
 
             HorizontalLayout {
                 padding: 3px;
                 spacing: 4px;
 
-                Rectangle {
+                SegmentedPill {
                     horizontal-stretch: 1;
-                    border-radius: 6px;
-                    background: root.active-tab == 0
-                        ? ThemeTokens.row-bg
-                        : (tab0-touch.has-hover ? ThemeTokens.row-bg.transparentize(0.4) : transparent);
-                    border-width: root.active-tab == 0 ? 1px : 0px;
-                    border-color: Palette.accent-background.transparentize(0.45);
-                    Text {
-                        text: "规则与设备配置";
-                        font-size: 13px;
-                        font-weight: root.active-tab == 0 ? 600 : 400;
-                        color: root.active-tab == 0
-                            ? Palette.foreground
-                            : Palette.foreground.transparentize(0.32);
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                    tab0-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            root.active-tab = 0;
-                        }
+                    text: "规则与设备配置";
+                    selected: root.active-tab == 0;
+                    clicked => {
+                        root.active-tab = 0;
                     }
                 }
 
-                Rectangle {
+                SegmentedPill {
                     horizontal-stretch: 1;
-                    border-radius: 6px;
-                    background: root.active-tab == 1
-                        ? ThemeTokens.row-bg
-                        : (tab1-touch.has-hover ? ThemeTokens.row-bg.transparentize(0.4) : transparent);
-                    border-width: root.active-tab == 1 ? 1px : 0px;
-                    border-color: Palette.accent-background.transparentize(0.45);
-                    Text {
-                        text: root.switch-log-count > 0
-                            ? ("切换日志 (" + root.switch-log-count + ")")
-                            : "切换日志";
-                        font-size: 13px;
-                        font-weight: root.active-tab == 1 ? 600 : 400;
-                        color: root.active-tab == 1
-                            ? Palette.foreground
-                            : Palette.foreground.transparentize(0.32);
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                    tab1-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            root.active-tab = 1;
-                            root.refresh-logs-clicked();
-                        }
+                    text: root.switch-log-count > 0
+                        ? ("切换日志 (" + root.switch-log-count + ")")
+                        : "切换日志";
+                    selected: root.active-tab == 1;
+                    clicked => {
+                        root.active-tab = 1;
+                        root.refresh-logs-clicked();
                     }
                 }
             }
         }
 
         if root.active-tab == 0: VerticalLayout {
-            spacing: 12px;
+            spacing: 10px;
             vertical-stretch: 1;
 
-        // 常规设置卡片（对称双栏布局）
-        Card {
-            height: 118px;
-            VerticalBox {
-                padding-left: 16px;
-                padding-right: 16px;
-                padding-top: 12px;
-                padding-bottom: 12px;
-                spacing: 8px;
+            // 常规设置卡片（对称双栏布局）
+            Card {
+                height: 114px;
 
-                Text {
-                    text: "常规设置";
-                    font-size: 14px;
-                    font-weight: 600;
-                    color: Palette.foreground;
-                }
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
 
-                HorizontalLayout {
-                    spacing: 20px;
+                    HorizontalLayout {
+                        height: 20px;
+                        spacing: 7px;
+                        Path {
+                            width: 14px;
+                            height: 14px;
+                            y: (parent.height - self.height) / 2;
+                            viewbox-width: 16;
+                            viewbox-height: 16;
+                            stroke: Theme.accent;
+                            stroke-width: 1.6px;
+                            fill: transparent;
+                            MoveTo { x: 2; y: 4.5; }
+                            LineTo { x: 14; y: 4.5; }
+                            MoveTo { x: 2; y: 11.5; }
+                            LineTo { x: 14; y: 11.5; }
+                            MoveTo { x: 5.5; y: 2.5; }
+                            LineTo { x: 5.5; y: 6.5; }
+                            MoveTo { x: 10.5; y: 9.5; }
+                            LineTo { x: 10.5; y: 13.5; }
+                        }
+                        Text {
+                            text: "常规设置";
+                            font-size: 13px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            color: Theme.text-primary;
+                        }
+                    }
 
-                    // 左栏：核心开关
-                    VerticalLayout {
-                        width: 240px;
-                        spacing: 6px;
-                        alignment: center;
+                    HorizontalLayout {
+                        spacing: 18px;
 
-                        HorizontalLayout {
-                            height: 32px;
+                        // 左栏：核心开关
+                        VerticalLayout {
+                            width: 240px;
+                            spacing: 8px;
+                            alignment: center;
+
                             Switch {
                                 text: "启用自动切换";
                                 checked <=> root.auto-switch-enabled;
@@ -554,10 +497,7 @@ export component SettingsWindow inherits Window {
                                     root.mark-dirty();
                                 }
                             }
-                        }
 
-                        HorizontalLayout {
-                            height: 32px;
                             Switch {
                                 text: "开机自启动";
                                 checked <=> root.auto-start-enabled;
@@ -566,416 +506,61 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                         }
-                    }
 
-                    // 细分隔线
-                    Rectangle {
-                        width: 1px;
-                        height: 58px;
-                        y: (parent.height - self.height) / 2;
-                        background: ThemeTokens.divider;
-                    }
-
-                    // 右栏：数值与关闭行为设置（右侧控件等宽对齐）
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 6px;
-                        alignment: center;
-
-                        HorizontalLayout {
-                            height: 32px;
-                            spacing: 10px;
-                            Text {
-                                text: "防抖延迟 (ms)";
-                                font-size: 13px;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
-                                color: Palette.foreground;
-                            }
-                            SpinBox {
-                                width: 156px;
-                                height: 32px;
-                                minimum: 50;
-                                maximum: 2000;
-                                step-size: 50;
-                                value <=> root.debounce-ms;
-                                edited(v) => {
-                                    root.mark-dirty();
-                                }
-                            }
+                        // 细分隔线
+                        Rectangle {
+                            width: 1px;
+                            height: 54px;
+                            y: (parent.height - self.height) / 2;
+                            background: Theme.border;
                         }
 
-                        HorizontalLayout {
-                            height: 32px;
-                            spacing: 10px;
-                            Text {
-                                text: "点 × 关闭窗口时";
-                                font-size: 13px;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
-                                color: Palette.foreground;
-                            }
-                            ComboBox {
-                                width: 156px;
-                                height: 32px;
-                                model: ["每次询问", "隐藏到托盘", "退出应用"];
-                                current-index <=> root.close-action-index;
-                                selected(v) => {
-                                    root.mark-dirty();
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 显示器映射卡片
-        Card {
-            min-height: 228px;
-            vertical-stretch: 1;
-            VerticalBox {
-                padding-left: 16px;
-                padding-right: 16px;
-                padding-top: 12px;
-                padding-bottom: 12px;
-                spacing: 8px;
-
-                HorizontalLayout {
-                    height: 32px;
-                    alignment: space-between;
-                    Text {
-                        text: "显示器与音频播放设备映射";
-                        font-size: 14px;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                        color: Palette.foreground;
-                    }
-                    Button {
-                        text: "刷新设备与进程";
-                        height: 30px;
-                        y: (parent.height - self.height) / 2;
-                        clicked => {
-                            root.refresh-clicked();
-                        }
-                    }
-                }
-
-                ScrollView {
-                    min-height: 176px;
-                    vertical-stretch: 1;
-                    VerticalLayout {
-                        padding: 2px;
-                        spacing: 8px;
-                        alignment: start;
-
-                        if root.monitor-rows.length == 0: Rectangle {
-                            height: 48px;
-                            Text {
-                                text: "未检测到活跃显示器，请点击右上角“刷新设备与进程”。";
-                                font-size: 13px;
-                                color: Palette.foreground.transparentize(0.4);
-                                vertical-alignment: center;
-                            }
-                        }
-
-                        for row[idx] in root.monitor-rows: Rectangle {
-                            height: 92px;
-                            border-radius: 8px;
-                            background: ThemeTokens.row-bg;
-                            border-width: 1px;
-                            border-color: ThemeTokens.border-subtle;
-
-                            VerticalLayout {
-                                padding-left: 14px;
-                                padding-right: 14px;
-                                padding-top: 9px;
-                                padding-bottom: 9px;
-                                spacing: 7px;
-
-                                HorizontalLayout {
-                                    height: 38px;
-                                    spacing: 14px;
-
-                                    VerticalLayout {
-                                        alignment: center;
-                                        spacing: 3px;
-                                        min-width: 240px;
-                                        horizontal-stretch: 1;
-
-                                        HorizontalLayout {
-                                            alignment: start;
-                                            spacing: 8px;
-                                            Text {
-                                                text: row.short-name;
-                                                font-size: 13px;
-                                                font-weight: 600;
-                                                vertical-alignment: center;
-                                                color: Palette.foreground;
-                                            }
-                                            if row.is-primary: Rectangle {
-                                                height: 18px;
-                                                horizontal-stretch: 0;
-                                                y: (parent.height - self.height) / 2;
-                                                border-radius: 4px;
-                                                background: Palette.accent-background.transparentize(0.82);
-                                                HorizontalLayout {
-                                                    padding-left: 6px;
-                                                    padding-right: 6px;
-                                                    Text {
-                                                        text: "主屏";
-                                                        font-size: 11px;
-                                                        font-weight: 600;
-                                                        vertical-alignment: center;
-                                                        color: Palette.accent-background;
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        Text {
-                                            text: row.detail;
-                                            font-size: 11px;
-                                            color: Palette.foreground.transparentize(0.38);
-                                            overflow: elide;
-                                        }
-                                    }
-
-                                    ComboBox {
-                                        min-width: 330px;
-                                        preferred-width: 350px;
-                                        horizontal-stretch: 0;
-                                        y: (parent.height - self.height) / 2;
-                                        model: root.audio-device-names;
-                                        current-index: row.selected-index;
-                                        selected(val) => {
-                                            root.monitor-selection-changed(idx, self.current-index);
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    height: 1px;
-                                    background: ThemeTokens.divider;
-                                }
-
-                                HorizontalLayout {
-                                    height: 26px;
-                                    spacing: 12px;
-
-                                    CheckBox {
-                                        text: "固定设备音量";
-                                        enabled: row.selected-index > 0;
-                                        checked: row.volume-enabled;
-                                        toggled => {
-                                            root.monitor-volume-toggled(idx, self.checked);
-                                        }
-                                    }
-
-                                    Slider {
-                                        horizontal-stretch: 1;
-                                        minimum: 0;
-                                        maximum: 100;
-                                        step: 1;
-                                        enabled: row.selected-index > 0 && row.volume-enabled;
-                                        value: row.volume-percent;
-                                        changed(val) => {
-                                            root.monitor-volume-changed(idx, val.round(), false);
-                                        }
-                                        released(val) => {
-                                            root.monitor-volume-changed(idx, val.round(), true);
-                                        }
-                                    }
-
-                                    Text {
-                                        width: 64px;
-                                        horizontal-alignment: right;
-                                        vertical-alignment: center;
-                                        font-size: 12px;
-                                        font-weight: 600;
-                                        color: row.selected-index > 0 && row.volume-enabled
-                                            ? Palette.accent-background
-                                            : Palette.foreground.transparentize(0.45);
-                                        text: row.selected-index > 0 && row.volume-enabled
-                                            ? (row.volume-percent + "%")
-                                            : "不调整";
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 忽略进程卡片（带应用图标下拉选择器 + 防重复添加）
-        Card {
-            min-height: 175px;
-            vertical-stretch: 1;
-            VerticalBox {
-                padding-left: 16px;
-                padding-right: 16px;
-                padding-top: 12px;
-                padding-bottom: 12px;
-                spacing: 8px;
-
-                HorizontalLayout {
-                    height: 32px;
-                    spacing: 8px;
-                    Text {
-                        text: "忽略的进程名（不自动切换）";
-                        font-size: 14px;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                        color: Palette.foreground;
-                    }
-
-                    // 带图标选择框按钮
-                    picker-box := Rectangle {
-                        width: 288px;
-                        height: 32px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: 6px;
-                        background: !root.can-add-ignored
-                            ? ThemeTokens.row-bg.transparentize(0.35)
-                            : (picker-touch.has-hover ? ThemeTokens.row-bg.brighter(0.06) : ThemeTokens.row-bg);
-                        border-width: 1px;
-                        border-color: ThemeTokens.border-subtle;
-
-                        HorizontalLayout {
-                            padding-left: 10px;
-                            padding-right: 10px;
-                            spacing: 8px;
-
-                            if root.can-add-ignored: Image {
-                                width: 18px;
-                                height: 18px;
-                                y: (parent.height - self.height) / 2;
-                                image-fit: contain;
-                                source: root.current-selected-app.icon;
-                            }
-
-                            Text {
-                                text: root.can-add-ignored
-                                    ? (root.current-selected-app.display-name + " (" + root.current-selected-app.exe-name + ")")
-                                    : "暂无可添加的新运行应用";
-                                font-size: 12px;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
-                                overflow: elide;
-                                color: root.can-add-ignored
-                                    ? Palette.foreground
-                                    : Palette.foreground.transparentize(0.45);
-                            }
-
-                            Path {
-                                width: 10px;
-                                height: 6px;
-                                y: (parent.height - self.height) / 2;
-                                viewbox-width: 10;
-                                viewbox-height: 6;
-                                stroke: Palette.foreground.transparentize(0.3);
-                                stroke-width: 1.4px;
-                                fill: transparent;
-                                MoveTo { x: 1; y: 1; }
-                                LineTo { x: 5; y: 5; }
-                                LineTo { x: 9; y: 1; }
-                            }
-                        }
-
-                        picker-touch := TouchArea {
-                            enabled: root.can-add-ignored;
-                            clicked => {
-                                root.picker-popup-x = Math.min(root.width - 398px, picker-box.absolute-position.x - 50px);
-                                root.picker-popup-y = Math.max(20px, picker-box.absolute-position.y - 296px);
-                                app-picker-popup.show();
-                            }
-                        }
-                    }
-
-                    Button {
-                        text: "添加";
-                        height: 32px;
-                        min-width: 68px;
-                        y: (parent.height - self.height) / 2;
-                        enabled: root.can-add-ignored;
-                        clicked => {
-                            root.add-ignored-clicked(root.selected-process-index);
-                        }
-                    }
-                }
-
-                ScrollView {
-                    vertical-stretch: 1;
-                    VerticalLayout {
-                        padding: 2px;
-                        spacing: 6px;
-                        alignment: start;
-
-                        if root.ignored-processes.length == 0: Rectangle {
-                            height: 92px;
-                            border-radius: 8px;
-                            background: ThemeTokens.row-bg;
-                            border-width: 1px;
-                            border-color: ThemeTokens.border-subtle;
-
-                            VerticalLayout {
-                                alignment: center;
-                                spacing: 4px;
-                                Text {
-                                    text: "当前没有忽略的进程";
-                                    font-size: 13px;
-                                    font-weight: 600;
-                                    horizontal-alignment: center;
-                                    color: Palette.foreground.transparentize(0.32);
-                                }
-                                Text {
-                                    text: "可点击右上角选择框挑选正在运行的应用添加；列表为空时所有应用均参与自动切换";
-                                    font-size: 11px;
-                                    horizontal-alignment: center;
-                                    color: Palette.foreground.transparentize(0.5);
-                                }
-                            }
-                        }
-
-                        for proc[pidx] in root.ignored-processes: Rectangle {
-                            height: 36px;
-                            border-radius: 6px;
-                            background: ThemeTokens.row-bg;
-                            border-width: 1px;
-                            border-color: ThemeTokens.border-subtle;
+                        // 右栏：数值与关闭行为设置
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 6px;
+                            alignment: center;
 
                             HorizontalLayout {
-                                padding-left: 10px;
-                                padding-right: 8px;
+                                height: 32px;
                                 spacing: 10px;
-
-                                Image {
-                                    width: 20px;
-                                    height: 20px;
-                                    y: (parent.height - self.height) / 2;
-                                    image-fit: contain;
-                                    source: proc.icon;
-                                }
-
                                 Text {
-                                    text: proc.display-name != "" && proc.display-name != proc.exe-name
-                                        ? (proc.display-name + "  ·  " + proc.exe-name)
-                                        : proc.exe-name;
+                                    text: "防抖延迟 (ms)";
                                     font-size: 12px;
                                     vertical-alignment: center;
                                     horizontal-stretch: 1;
-                                    overflow: elide;
-                                    color: Palette.foreground;
+                                    color: Theme.text-primary;
                                 }
+                                SpinBox {
+                                    width: 160px;
+                                    horizontal-stretch: 0;
+                                    minimum: 50;
+                                    maximum: 2000;
+                                    step-size: 50;
+                                    value <=> root.debounce-ms;
+                                    edited(v) => {
+                                        root.mark-dirty();
+                                    }
+                                }
+                            }
 
-                                Button {
-                                    text: "移除";
-                                    height: 24px;
-                                    y: (parent.height - self.height) / 2;
-                                    clicked => {
-                                        root.remove-ignored-clicked(pidx);
+                            HorizontalLayout {
+                                height: 32px;
+                                spacing: 10px;
+                                Text {
+                                    text: "点 × 关闭窗口时";
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    color: Theme.text-primary;
+                                }
+                                ComboBox {
+                                    width: 160px;
+                                    horizontal-stretch: 0;
+                                    model: ["每次询问", "隐藏到托盘", "退出应用"];
+                                    current-index <=> root.close-action-index;
+                                    selected(v) => {
+                                        root.mark-dirty();
                                     }
                                 }
                             }
@@ -983,42 +568,517 @@ export component SettingsWindow inherits Window {
                     }
                 }
             }
-        }
+
+            // 显示器映射卡片
+            Card {
+                min-height: 230px;
+                vertical-stretch: 1;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        height: 32px;
+                        alignment: space-between;
+                        HorizontalLayout {
+                            spacing: 7px;
+                            Path {
+                                width: 14px;
+                                height: 14px;
+                                y: (parent.height - self.height) / 2;
+                                viewbox-width: 16;
+                                viewbox-height: 16;
+                                stroke: Theme.accent;
+                                stroke-width: 1.6px;
+                                fill: transparent;
+                                MoveTo { x: 2; y: 3; }
+                                LineTo { x: 14; y: 3; }
+                                LineTo { x: 14; y: 11; }
+                                LineTo { x: 2; y: 11; }
+                                Close {}
+                                MoveTo { x: 5.5; y: 14; }
+                                LineTo { x: 10.5; y: 14; }
+                                MoveTo { x: 8; y: 11; }
+                                LineTo { x: 8; y: 14; }
+                            }
+                            Text {
+                                text: "显示器与音频播放设备映射";
+                                font-size: 13px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                                color: Theme.text-primary;
+                            }
+                        }
+
+                        Button {
+                            text: "刷新设备与进程";
+                            y: (parent.height - self.height) / 2;
+                            clicked => {
+                                root.refresh-clicked();
+                            }
+                        }
+                    }
+
+                    ScrollView {
+                        min-height: 170px;
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            padding: 1px;
+                            spacing: 8px;
+                            alignment: start;
+
+                            if root.monitor-rows.length == 0: SubCard {
+                                height: 52px;
+                                Text {
+                                    text: "未检测到活跃显示器，请点击右上角“刷新设备与进程”。";
+                                    font-size: 12px;
+                                    color: Theme.text-secondary;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            for row[idx] in root.monitor-rows: SubCard {
+                                height: 92px;
+                                border-color: row.selected-index > 0 ? Theme.accent-border : Theme.border;
+
+                                VerticalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    padding-top: 9px;
+                                    padding-bottom: 9px;
+                                    spacing: 7px;
+
+                                    HorizontalLayout {
+                                        height: 36px;
+                                        spacing: 12px;
+
+                                        Rectangle {
+                                            width: 3px;
+                                            height: 26px;
+                                            y: (parent.height - self.height) / 2;
+                                            border-radius: 1.5px;
+                                            background: row.selected-index > 0 ? Theme.accent : Theme.border-strong;
+                                        }
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            spacing: 2px;
+                                            min-width: 220px;
+                                            horizontal-stretch: 1;
+
+                                            HorizontalLayout {
+                                                alignment: start;
+                                                spacing: 7px;
+                                                Text {
+                                                    text: row.short-name;
+                                                    font-size: 13px;
+                                                    font-weight: 700;
+                                                    vertical-alignment: center;
+                                                    color: Theme.text-primary;
+                                                }
+                                                if row.is-primary: Rectangle {
+                                                    height: 18px;
+                                                    horizontal-stretch: 0;
+                                                    y: (parent.height - self.height) / 2;
+                                                    border-radius: 9px;
+                                                    background: Theme.accent-soft;
+                                                    border-width: 1px;
+                                                    border-color: Theme.accent-border;
+                                                    HorizontalLayout {
+                                                        padding-left: 7px;
+                                                        padding-right: 7px;
+                                                        Text {
+                                                            text: "主屏";
+                                                            font-size: 10px;
+                                                            font-weight: 600;
+                                                            vertical-alignment: center;
+                                                            color: Theme.accent;
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            Text {
+                                                text: row.detail;
+                                                font-size: 11px;
+                                                color: Theme.text-secondary;
+                                                overflow: elide;
+                                            }
+                                        }
+
+                                        ComboBox {
+                                            min-width: 330px;
+                                            preferred-width: 350px;
+                                            horizontal-stretch: 0;
+                                            y: (parent.height - self.height) / 2;
+                                            model: root.audio-device-names;
+                                            current-index: row.selected-index;
+                                            selected(val) => {
+                                                root.monitor-selection-changed(idx, self.current-index);
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        height: 1px;
+                                        background: Theme.border;
+                                    }
+
+                                    HorizontalLayout {
+                                        height: 24px;
+                                        spacing: 10px;
+
+                                        CheckBox {
+                                            text: "固定设备音量";
+                                            enabled: row.selected-index > 0;
+                                            checked: row.volume-enabled;
+                                            toggled => {
+                                                root.monitor-volume-toggled(idx, self.checked);
+                                            }
+                                        }
+
+                                        Slider {
+                                            horizontal-stretch: 1;
+                                            minimum: 0;
+                                            maximum: 100;
+                                            step: 1;
+                                            enabled: row.selected-index > 0 && row.volume-enabled;
+                                            value: row.volume-percent;
+                                            changed(val) => {
+                                                root.monitor-volume-changed(idx, val.round(), false);
+                                            }
+                                            released(val) => {
+                                                root.monitor-volume-changed(idx, val.round(), true);
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            width: 72px;
+                                            spacing: 5px;
+                                            alignment: end;
+
+                                            Path {
+                                                width: 13px;
+                                                height: 13px;
+                                                y: (parent.height - self.height) / 2;
+                                                viewbox-width: 16;
+                                                viewbox-height: 16;
+                                                stroke: row.selected-index > 0 && row.volume-enabled
+                                                    ? Theme.accent
+                                                    : Theme.text-muted;
+                                                stroke-width: 1.5px;
+                                                fill: transparent;
+                                                MoveTo { x: 2; y: 6; }
+                                                LineTo { x: 5; y: 6; }
+                                                LineTo { x: 9; y: 3; }
+                                                LineTo { x: 9; y: 13; }
+                                                LineTo { x: 5; y: 10; }
+                                                LineTo { x: 2; y: 10; }
+                                                Close {}
+                                                MoveTo { x: 11.5; y: 5.5; }
+                                                LineTo { x: 13; y: 8; }
+                                                LineTo { x: 11.5; y: 10.5; }
+                                            }
+
+                                            Text {
+                                                width: 48px;
+                                                horizontal-alignment: right;
+                                                vertical-alignment: center;
+                                                font-size: 12px;
+                                                font-weight: 600;
+                                                color: row.selected-index > 0 && row.volume-enabled
+                                                    ? Theme.accent
+                                                    : Theme.text-muted;
+                                                text: row.selected-index > 0 && row.volume-enabled
+                                                    ? (row.volume-percent + "%")
+                                                    : "不调整";
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 忽略进程卡片（带应用图标下拉选择器 + 防重复添加）
+            Card {
+                min-height: 174px;
+                vertical-stretch: 1;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        height: 32px;
+                        spacing: 8px;
+                        HorizontalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 7px;
+                            Path {
+                                width: 14px;
+                                height: 14px;
+                                y: (parent.height - self.height) / 2;
+                                viewbox-width: 16;
+                                viewbox-height: 16;
+                                stroke: Theme.accent;
+                                stroke-width: 1.6px;
+                                fill: transparent;
+                                MoveTo { x: 8; y: 2; }
+                                LineTo { x: 13.5; y: 4.5; }
+                                LineTo { x: 13.5; y: 8.5; }
+                                LineTo { x: 8; y: 14; }
+                                LineTo { x: 2.5; y: 8.5; }
+                                LineTo { x: 2.5; y: 4.5; }
+                                Close {}
+                                MoveTo { x: 6; y: 8; }
+                                LineTo { x: 10; y: 8; }
+                            }
+                            Text {
+                                text: "忽略的进程名（不自动切换）";
+                                font-size: 13px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                                color: Theme.text-primary;
+                            }
+                        }
+
+                        // 带图标选择框按钮（对齐 Theme.bg-input 风格）
+                        picker-box := Rectangle {
+                            width: 288px;
+                            height: 32px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 8px;
+                            background: !root.can-add-ignored
+                                ? Theme.bg-input-disabled
+                                : (picker-touch.has-hover ? Theme.bg-input-hover : Theme.bg-input);
+                            border-width: 1px;
+                            border-color: root.can-add-ignored && picker-touch.has-hover
+                                ? Theme.border-strong
+                                : Theme.border;
+                            opacity: root.can-add-ignored ? 1.0 : 0.65;
+                            animate background, border-color { duration: 140ms; easing: ease-out; }
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 8px;
+
+                                if root.can-add-ignored: Image {
+                                    width: 18px;
+                                    height: 18px;
+                                    y: (parent.height - self.height) / 2;
+                                    image-fit: contain;
+                                    source: root.current-selected-app.icon;
+                                }
+
+                                Text {
+                                    text: root.can-add-ignored
+                                        ? (root.current-selected-app.display-name + " (" + root.current-selected-app.exe-name + ")")
+                                        : "暂无可添加的新运行应用";
+                                    font-size: 12px;
+                                    font-weight: 500;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                    color: root.can-add-ignored
+                                        ? Theme.text-primary
+                                        : Theme.text-muted;
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    Path {
+                                        width: 10px;
+                                        height: 10px;
+                                        viewbox-width: 10;
+                                        viewbox-height: 10;
+                                        fill: transparent;
+                                        stroke: root.can-add-ignored ? Theme.text-secondary : Theme.text-muted;
+                                        stroke-width: 1.5px;
+                                        stroke-line-cap: round;
+                                        stroke-line-join: round;
+                                        commands: "M 1.5 3.5 L 5 7 L 8.5 3.5";
+                                    }
+                                }
+                            }
+
+                            picker-touch := TouchArea {
+                                mouse-cursor: root.can-add-ignored ? pointer : default;
+                                enabled: root.can-add-ignored;
+                                clicked => {
+                                    root.picker-popup-x = Math.min(root.width - 398px, picker-box.absolute-position.x - 50px);
+                                    root.picker-popup-y = Math.max(20px, picker-box.absolute-position.y - 296px);
+                                    app-picker-popup.show();
+                                }
+                            }
+                        }
+
+                        Button {
+                            text: "添加";
+                            y: (parent.height - self.height) / 2;
+                            enabled: root.can-add-ignored;
+                            clicked => {
+                                root.add-ignored-clicked(root.selected-process-index);
+                            }
+                        }
+                    }
+
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            padding: 1px;
+                            spacing: 6px;
+                            alignment: start;
+
+                            if root.ignored-processes.length == 0: SubCard {
+                                height: 92px;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 4px;
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        Path {
+                                            width: 18px;
+                                            height: 18px;
+                                            viewbox-width: 16;
+                                            viewbox-height: 16;
+                                            stroke: Theme.text-muted;
+                                            stroke-width: 1.5px;
+                                            fill: transparent;
+                                            MoveTo { x: 8; y: 2; }
+                                            LineTo { x: 13.5; y: 4.5; }
+                                            LineTo { x: 13.5; y: 8.5; }
+                                            LineTo { x: 8; y: 14; }
+                                            LineTo { x: 2.5; y: 8.5; }
+                                            LineTo { x: 2.5; y: 4.5; }
+                                            Close {}
+                                            MoveTo { x: 5.5; y: 8; }
+                                            LineTo { x: 7.2; y: 9.8; }
+                                            LineTo { x: 10.5; y: 6.2; }
+                                        }
+                                    }
+                                    Text {
+                                        text: "当前没有忽略的进程";
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                        color: Theme.text-secondary;
+                                    }
+                                    Text {
+                                        text: "可点击右上角选择框挑选正在运行的应用添加；列表为空时所有应用均参与自动切换";
+                                        font-size: 11px;
+                                        horizontal-alignment: center;
+                                        color: Theme.text-muted;
+                                    }
+                                }
+                            }
+
+                            for proc[pidx] in root.ignored-processes: SubCard {
+                                height: 38px;
+
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 8px;
+                                    spacing: 10px;
+
+                                    Image {
+                                        width: 20px;
+                                        height: 20px;
+                                        y: (parent.height - self.height) / 2;
+                                        image-fit: contain;
+                                        source: proc.icon;
+                                    }
+
+                                    Text {
+                                        text: proc.display-name != "" && proc.display-name != proc.exe-name
+                                            ? (proc.display-name + "  ·  " + proc.exe-name)
+                                            : proc.exe-name;
+                                        font-size: 12px;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                        color: Theme.text-primary;
+                                    }
+
+                                    Button {
+                                        text: "移除";
+                                        danger: true;
+                                        height: 26px;
+                                        y: (parent.height - self.height) / 2;
+                                        clicked => {
+                                            root.remove-ignored-clicked(pidx);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         if root.active-tab == 1: Card {
             vertical-stretch: 1;
-            VerticalBox {
-                padding-left: 16px;
-                padding-right: 16px;
-                padding-top: 12px;
-                padding-bottom: 12px;
+
+            VerticalLayout {
+                padding: 14px;
                 spacing: 10px;
 
                 HorizontalLayout {
-                    height: 32px;
+                    height: 34px;
                     spacing: 8px;
                     VerticalLayout {
                         horizontal-stretch: 1;
                         alignment: center;
                         spacing: 2px;
-                        Text {
-                            text: "音频输出切换日志";
-                            font-size: 14px;
-                            font-weight: 600;
-                            color: Palette.foreground;
+                        HorizontalLayout {
+                            spacing: 7px;
+                            Path {
+                                width: 14px;
+                                height: 14px;
+                                y: (parent.height - self.height) / 2;
+                                viewbox-width: 16;
+                                viewbox-height: 16;
+                                stroke: Theme.accent;
+                                stroke-width: 1.6px;
+                                fill: transparent;
+                                MoveTo { x: 3; y: 2; }
+                                LineTo { x: 13; y: 2; }
+                                LineTo { x: 13; y: 14; }
+                                LineTo { x: 3; y: 14; }
+                                Close {}
+                                MoveTo { x: 5.5; y: 5.5; }
+                                LineTo { x: 10.5; y: 5.5; }
+                                MoveTo { x: 5.5; y: 8.5; }
+                                LineTo { x: 10.5; y: 8.5; }
+                                MoveTo { x: 5.5; y: 11.5; }
+                                LineTo { x: 9; y: 11.5; }
+                            }
+                            Text {
+                                text: "音频输出切换日志";
+                                font-size: 13px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                                color: Theme.text-primary;
+                            }
                         }
                         Text {
                             text: "仅针对当前正在输出音频的应用自动切换，并在切换后实时记录于此";
                             font-size: 11px;
-                            color: Palette.foreground.transparentize(0.38);
+                            color: Theme.text-secondary;
                             overflow: elide;
                         }
                     }
 
                     Button {
                         text: "刷新";
-                        height: 28px;
+                        height: 30px;
                         y: (parent.height - self.height) / 2;
                         clicked => {
                             root.refresh-logs-clicked();
@@ -1027,17 +1087,17 @@ export component SettingsWindow inherits Window {
 
                     Button {
                         text: "打开日志文件";
-                        height: 28px;
+                        height: 30px;
                         y: (parent.height - self.height) / 2;
                         clicked => {
                             root.open-log-file-clicked();
                         }
                     }
 
-                    DangerButton {
+                    Button {
                         text: "清空日志";
-                        height: 28px;
-                        min-width: 78px;
+                        danger: true;
+                        height: 30px;
                         y: (parent.height - self.height) / 2;
                         clicked => {
                             root.clear-logs-clicked();
@@ -1046,12 +1106,8 @@ export component SettingsWindow inherits Window {
                 }
 
                 // 表头
-                Rectangle {
-                    height: 28px;
-                    border-radius: 6px;
-                    background: ThemeTokens.row-bg;
-                    border-width: 1px;
-                    border-color: ThemeTokens.border-subtle;
+                SubCard {
+                    height: 30px;
 
                     HorizontalLayout {
                         padding-left: 10px;
@@ -1064,7 +1120,7 @@ export component SettingsWindow inherits Window {
                             font-size: 11px;
                             font-weight: 600;
                             vertical-alignment: center;
-                            color: Palette.foreground.transparentize(0.35);
+                            color: Theme.text-secondary;
                         }
                         Text {
                             width: 148px;
@@ -1072,7 +1128,7 @@ export component SettingsWindow inherits Window {
                             font-size: 11px;
                             font-weight: 600;
                             vertical-alignment: center;
-                            color: Palette.foreground.transparentize(0.35);
+                            color: Theme.text-secondary;
                         }
                         Text {
                             horizontal-stretch: 1;
@@ -1080,7 +1136,7 @@ export component SettingsWindow inherits Window {
                             font-size: 11px;
                             font-weight: 600;
                             vertical-alignment: center;
-                            color: Palette.foreground.transparentize(0.35);
+                            color: Theme.text-secondary;
                         }
                         Text {
                             width: 98px;
@@ -1089,7 +1145,7 @@ export component SettingsWindow inherits Window {
                             font-size: 11px;
                             font-weight: 600;
                             vertical-alignment: center;
-                            color: Palette.foreground.transparentize(0.35);
+                            color: Theme.text-secondary;
                         }
                     }
                 }
@@ -1097,28 +1153,57 @@ export component SettingsWindow inherits Window {
                 ScrollView {
                     vertical-stretch: 1;
                     VerticalLayout {
-                        padding: 2px;
+                        padding: 1px;
                         spacing: 6px;
                         alignment: start;
 
-                        if root.switch-logs.length == 0: Rectangle {
-                            height: 120px;
-                            Text {
-                                text: "暂无切换记录。当有音频输出的应用窗口跨显示器移动并切换设备后，这里会实时显示。";
-                                font-size: 13px;
-                                wrap: word-wrap;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                                color: Palette.foreground.transparentize(0.42);
+                        if root.switch-logs.length == 0: SubCard {
+                            height: 140px;
+
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 6px;
+                                HorizontalLayout {
+                                    alignment: center;
+                                    Path {
+                                        width: 22px;
+                                        height: 22px;
+                                        viewbox-width: 16;
+                                        viewbox-height: 16;
+                                        stroke: Theme.text-muted;
+                                        stroke-width: 1.5px;
+                                        fill: transparent;
+                                        MoveTo { x: 3; y: 2; }
+                                        LineTo { x: 13; y: 2; }
+                                        LineTo { x: 13; y: 14; }
+                                        LineTo { x: 3; y: 14; }
+                                        Close {}
+                                        MoveTo { x: 5.5; y: 5.5; }
+                                        LineTo { x: 10.5; y: 5.5; }
+                                        MoveTo { x: 5.5; y: 8.5; }
+                                        LineTo { x: 10.5; y: 8.5; }
+                                        MoveTo { x: 5.5; y: 11.5; }
+                                        LineTo { x: 8.5; y: 11.5; }
+                                    }
+                                }
+                                Text {
+                                    text: "暂无切换记录";
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    color: Theme.text-secondary;
+                                }
+                                Text {
+                                    text: "当有音频输出的应用窗口跨显示器移动并切换设备后，这里会实时显示。";
+                                    font-size: 11px;
+                                    horizontal-alignment: center;
+                                    color: Theme.text-muted;
+                                }
                             }
                         }
 
-                        for log[lidx] in root.switch-logs: Rectangle {
-                            height: 48px;
-                            border-radius: 7px;
-                            background: ThemeTokens.row-bg;
-                            border-width: 1px;
-                            border-color: ThemeTokens.border-subtle;
+                        for log[lidx] in root.switch-logs: SubCard {
+                            height: 50px;
 
                             HorizontalLayout {
                                 padding-left: 10px;
@@ -1130,7 +1215,7 @@ export component SettingsWindow inherits Window {
                                     text: log.timestamp;
                                     font-size: 11px;
                                     vertical-alignment: center;
-                                    color: Palette.foreground.transparentize(0.32);
+                                    color: Theme.text-secondary;
                                 }
 
                                 HorizontalLayout {
@@ -1157,14 +1242,14 @@ export component SettingsWindow inherits Window {
                                             font-size: 12px;
                                             font-weight: 600;
                                             overflow: elide;
-                                            color: Palette.foreground;
+                                            color: Theme.text-primary;
                                         }
 
                                         if log.display-name != "" && log.display-name != log.process-name: Text {
                                             text: log.process-name;
                                             font-size: 10px;
                                             overflow: elide;
-                                            color: Palette.foreground.transparentize(0.42);
+                                            color: Theme.text-muted;
                                         }
                                     }
                                 }
@@ -1178,14 +1263,14 @@ export component SettingsWindow inherits Window {
                                         text: "从: " + log.from-device;
                                         font-size: 11px;
                                         overflow: elide;
-                                        color: Palette.foreground.transparentize(0.35);
+                                        color: Theme.text-secondary;
                                     }
                                     Text {
                                         text: "到: " + log.to-device;
                                         font-size: 12px;
                                         font-weight: 600;
                                         overflow: elide;
-                                        color: Palette.accent-background;
+                                        color: Theme.accent;
                                     }
                                 }
 
@@ -1199,15 +1284,15 @@ export component SettingsWindow inherits Window {
                                         text: log.monitor-name;
                                         font-size: 11px;
                                         font-weight: 600;
-                                        color: Palette.foreground;
+                                        color: Theme.text-primary;
                                     }
                                     Text {
                                         horizontal-alignment: right;
                                         text: log.volume-text != "" ? ("音量 " + log.volume-text) : "音量不调整";
                                         font-size: 11px;
                                         color: log.volume-text != ""
-                                            ? Palette.accent-background
-                                            : Palette.foreground.transparentize(0.45);
+                                            ? Theme.accent
+                                            : Theme.text-muted;
                                     }
                                 }
                             }
@@ -1218,55 +1303,93 @@ export component SettingsWindow inherits Window {
         }
 
         // 底部状态与操作按钮栏
-        HorizontalLayout {
-            height: 34px;
+        VerticalLayout {
             spacing: 8px;
 
-            Text {
-                text: root.has-unsaved-changes ? "有未保存的修改，请点击右侧“保存并应用”生效" : root.status-text;
-                font-size: 12px;
-                font-weight: root.has-unsaved-changes ? 600 : 400;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-                color: root.has-unsaved-changes
-                    ? Palette.accent-background
-                    : Palette.foreground.transparentize(0.28);
-                overflow: elide;
-            }
-
-            DangerButton {
-                text: "退出应用";
-                y: (parent.height - self.height) / 2;
-                clicked => {
-                    root.exit-app-clicked();
-                }
-            }
-
             Rectangle {
-                width: 1px;
-                height: 18px;
-                y: (parent.height - self.height) / 2;
-                background: ThemeTokens.divider;
+                height: 1px;
+                background: Theme.border;
             }
 
-            Button {
-                text: "隐藏到托盘";
-                height: 32px;
-                min-width: 96px;
-                y: (parent.height - self.height) / 2;
-                clicked => {
-                    root.hide-to-tray-clicked();
+            HorizontalLayout {
+                height: 34px;
+                spacing: 8px;
+
+                if root.has-unsaved-changes: HorizontalLayout {
+                    horizontal-stretch: 1;
+                    alignment: start;
+
+                    Rectangle {
+                        height: 28px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 7px;
+                        background: Theme.warning-soft;
+                        border-width: 1px;
+                        border-color: Theme.warning.transparentize(0.45);
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 7px;
+
+                            Rectangle {
+                                width: 6px;
+                                height: 6px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 3px;
+                                background: Theme.warning;
+                            }
+
+                            Text {
+                                text: "有未保存的修改，请点击右侧“保存并应用”生效";
+                                font-size: 12px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                color: Theme.warning;
+                            }
+                        }
+                    }
                 }
-            }
 
-            Button {
-                text: "保存并应用";
-                primary: true;
-                height: 32px;
-                min-width: 104px;
-                y: (parent.height - self.height) / 2;
-                clicked => {
-                    root.save-clicked();
+                if !root.has-unsaved-changes: Text {
+                    text: root.status-text;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    color: Theme.text-secondary;
+                    overflow: elide;
+                }
+
+                Button {
+                    text: "退出应用";
+                    danger: true;
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        root.exit-app-clicked();
+                    }
+                }
+
+                Rectangle {
+                    width: 1px;
+                    height: 18px;
+                    y: (parent.height - self.height) / 2;
+                    background: Theme.border;
+                }
+
+                Button {
+                    text: "隐藏到托盘";
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        root.hide-to-tray-clicked();
+                    }
+                }
+
+                AccentButton {
+                    text: "保存并应用";
+                    y: (parent.height - self.height) / 2;
+                    clicked => {
+                        root.save-clicked();
+                    }
                 }
             }
         }
@@ -1276,25 +1399,19 @@ export component SettingsWindow inherits Window {
     if root.close-dialog-visible: Rectangle {
         width: 100%;
         height: 100%;
-        background: #000000.transparentize(0.45);
+        background: Theme.scrim;
 
         // 拦截底层控件点击
         TouchArea {}
 
-        Rectangle {
+        Card {
+            elevated: true;
             width: 420px;
-            height: 210px;
+            height: 212px;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            border-radius: 12px;
-            background: ThemeTokens.popup-bg;
-            border-width: 1px;
-            border-color: ThemeTokens.border-subtle;
-            drop-shadow-blur: 24px;
-            drop-shadow-color: #000000.transparentize(ThemeTokens.is-dark ? 0.35 : 0.78);
-            drop-shadow-offset-y: 8px;
 
-            VerticalBox {
+            VerticalLayout {
                 padding: 20px;
                 spacing: 12px;
 
@@ -1302,14 +1419,14 @@ export component SettingsWindow inherits Window {
                     text: "关闭设置窗口";
                     font-size: 16px;
                     font-weight: 700;
-                    color: Palette.foreground;
+                    color: Theme.text-primary;
                 }
 
                 Text {
                     text: "关闭窗口时，您希望隐藏到系统托盘继续后台运行，还是直接退出 SoundCast？";
                     font-size: 13px;
                     wrap: word-wrap;
-                    color: Palette.foreground.transparentize(0.18);
+                    color: Theme.text-secondary;
                 }
 
                 CheckBox {
@@ -1323,26 +1440,21 @@ export component SettingsWindow inherits Window {
 
                     Button {
                         text: "取消";
-                        height: 32px;
-                        min-width: 76px;
                         clicked => {
                             root.close-dialog-visible = false;
                         }
                     }
 
-                    DangerButton {
+                    Button {
                         text: "退出应用";
-                        min-width: 88px;
+                        danger: true;
                         clicked => {
                             root.close-dialog-action(2, root.remember-close-choice);
                         }
                     }
 
-                    Button {
+                    AccentButton {
                         text: "隐藏到托盘";
-                        primary: true;
-                        height: 32px;
-                        min-width: 100px;
                         clicked => {
                             root.close-dialog-action(1, root.remember-close-choice);
                         }

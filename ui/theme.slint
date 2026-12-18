@@ -1,0 +1,50 @@
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    in-out property <bool> dark: Palette.color-scheme == ColorScheme.dark
+        || (Palette.color-scheme == ColorScheme.unknown && Palette.background == #1C1C1C);
+
+    // Surface hierarchy
+    out property <color> bg-canvas: root.dark ? #0d1117 : #f1f5f9;
+    out property <color> bg-surface: root.dark ? #151b24 : #ffffff;
+    out property <color> bg-subtle: root.dark ? #11161f : #f8fafc;
+    out property <color> bg-elevated: root.dark ? #1c2432 : #eef2f6;
+    out property <color> bg-hover: root.dark ? #243044 : #e2e8f0;
+    out property <color> bg-input: root.dark ? #0c1017 : #ffffff;
+    out property <color> bg-input-hover: root.dark ? #101620 : #f8fafc;
+    out property <color> bg-input-focus: root.dark ? #0f1520 : #ffffff;
+    out property <color> bg-input-disabled: root.dark ? #131922 : #f1f5f9;
+    out property <color> bg-popup: root.dark ? #171f2b : #ffffff;
+
+    // Borders
+    out property <color> border: root.dark ? #263042 : #dbe3ee;
+    out property <color> border-strong: root.dark ? #36445c : #cbd5e1;
+
+    // Text
+    out property <color> text-primary: root.dark ? #f1f5f9 : #0f172a;
+    out property <color> text-secondary: root.dark ? #94a3b8 : #475569;
+    out property <color> text-muted: #64748b;
+
+    // Brand & semantic accents
+    out property <color> accent: root.dark ? #14b8a6 : #0d9488;
+    out property <color> accent-hover: root.dark ? #2dd4bf : #0f766e;
+    out property <color> accent-pressed: root.dark ? #0d9488 : #115e59;
+    out property <color> accent-soft: root.dark ? #14b8a6.transparentize(0.84) : #0d9488.transparentize(0.88);
+    out property <color> accent-soft-hover: root.dark ? #14b8a6.transparentize(0.76) : #0d9488.transparentize(0.80);
+    out property <color> accent-border: root.dark ? #14b8a6.transparentize(0.42) : #0d9488.transparentize(0.45);
+
+    out property <color> success: root.dark ? #10b981 : #059669;
+    out property <color> success-soft: root.success.transparentize(root.dark ? 0.84 : 0.88);
+    out property <color> warning: root.dark ? #f59e0b : #d97706;
+    out property <color> warning-soft: root.warning.transparentize(root.dark ? 0.84 : 0.88);
+    out property <color> danger: root.dark ? #f43f5e : #e11d48;
+    out property <color> danger-hover: root.dark ? #e11d48 : #be123c;
+    out property <color> danger-pressed: root.dark ? #be123c : #9f1239;
+    out property <color> danger-soft: root.danger.transparentize(root.dark ? 0.84 : 0.88);
+    out property <color> info: root.dark ? #38bdf8 : #0284c7;
+    out property <color> info-soft: root.info.transparentize(root.dark ? 0.84 : 0.88);
+
+    // Overlays & shadows
+    out property <color> scrim: root.dark ? #020617.transparentize(0.35) : #0f172a.transparentize(0.48);
+    out property <color> shadow: root.dark ? #000000.transparentize(0.50) : #0f172a.transparentize(0.82);
+}

@@ -6,5 +6,5 @@ Cargo.lock
 *.wixpdb
 *.msi
 config.toml
-参考项目/
+.idea/
 

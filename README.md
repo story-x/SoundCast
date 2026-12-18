@@ -16,11 +16,11 @@
 ## 功能特性
 
 * 极度轻量，基于 Rust + Slint Fluent UI，采用“后台守护进程 + 按需弹出 UI 子进程”架构；无设置窗口时常驻内存约 **7~8 MB**、空闲 CPU 近 0%，关闭设置窗口后 UI 内存即刻释放
-* 单应用独立音频路由：基于 Windows 10 (1803+) / Windows 11 底层 `AudioPolicyConfig` 接口实现进程级音频重定向，不影响系统全局默认输出设备
+* 单应用独立音频路由：基于 Windows 10 (1803+) / Windows 11 底层 `AudioPolicyConfig` 接口实现进程级音频重定向，不影响系统全局默认输出设备；采用物理显示器稳定 PnP 硬件标识绑定规则并显示型号代码，系统重启或显示器重新枚举后不再错位
 * 按显示器固定设备音量：支持为每个显示器可选配置 `0~100%` 目标主音量，跨屏或切换音频端点时自动同步对应设备音量，同屏切换不同窗口时不覆盖手动微调
 * 仅切换活跃音频应用：默认仅对存在活跃音频输出会话（`AudioSessionStateActive`）的进程及其同路径音频子进程（如 Chrome、Edge、Discord、Electron 等）执行切换，无声音窗口不误触发
 * 实时切换日志与托盘直达：设置界面内置「切换日志」标签页，带应用图标、友好名称、原/目标播放设备、显示器及音量变化记录，托盘右键菜单可一键直达
-* Windows 11 Fluent 现代界面：支持「自动 / 浅色 / 深色」主题切换、顶部版本徽章、未保存更改实时基线对比提示、运行进程带图标选择忽略列表与启动居中显示
+* 现代浅色 / 深色自研界面：基于 Slint 自定义主题令牌与全套控件库（`Switch`、`ComboBox`、`SpinBox`、`CheckBox`、`Slider` 等），支持「自动 / 浅色 / 深色」主题切换、顶部版本徽章、未保存更改琥珀色提示、运行进程带图标选择忽略列表与启动居中显示
 * 开箱即用：支持系统托盘左键/右键打开设置、播放设备热插拔刷新、开机自启动（写入当前用户注册表 `Run` 项）、多种关闭行为设置以及绿色便携模式
 
 ## 安装与使用
@@ -87,7 +87,7 @@ cargo +stable-x86_64-pc-windows-msvc build --release --target x86_64-pc-windows-
 仓库内置 `.github/workflows/release.yml`：
 
 * 推送代码到 `main` 分支或手动点击 **Actions -> Run workflow** 时，会自动编译并打包 `SoundCast_<branch>_<时间>.zip` 与 `.msi` 安装包作为 Workflow Artifacts（保留 5 天）。
-* 推送任意 `v*` 标签（例如 `git tag v0.3.0 && git push origin v0.3.0`）时，会自动编译生成 `SoundCast_v0.3.0.zip` 与 `SoundCast_v0.3.0.msi` 并发布到 **GitHub Releases**。
+* 推送任意 `v*` 标签（例如 `git tag v0.4.0 && git push origin v0.4.0`）时，会自动编译生成 `SoundCast_v0.4.0.zip` 与 `SoundCast_v0.4.0.msi` 并发布到 **GitHub Releases**。
 
 ## 参考与致谢
 
